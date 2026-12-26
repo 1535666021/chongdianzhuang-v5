@@ -108,6 +108,8 @@ jobs:
           sha256sum cdz-release.keystore
           echo "[diag] keytool 回验:"
           keytool -list -keystore cdz-release.keystore -storepass "$STORE_PASS" 2>&1 | head -4
+          echo "[diag2] pwd=$(pwd)"
+          find app/android/app/build/outputs -type f 2>/dev/null
           APK_SIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -1)
           UNSIGNED=app/android/app/build/outputs/apk/release/app-release-unsigned.apk
           [ -f "$UNSIGNED" ] || UNSIGNED=app/android/app/build/outputs/apk/release/app-release.apk
