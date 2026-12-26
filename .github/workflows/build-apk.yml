@@ -1,8 +1,19 @@
 name: V5-APK一键出包
-# P0-326 件4：拉 v3 main → npm ci → build(注入 __APP_SHELL__=true) → 壳拷入工作区 → cap sync → assembleDebug → APK 挂 artifact+Release
-# 正式签名版(件5)待 324+件1 合并后由队二增补，本 workflow 现阶段只出 debug 包验证流水线
+# P0-326 件4+件5：拉 v3 main → npm ci → build(注入 __APP_SHELL__=true) → 壳拷入工作区 → cap sync
+#   debug  = assembleDebug（流水线验证/日常）
+#   release= 正式签名首包（keystore 从 Release 资产拉取，密码走仓库 secrets，禁入仓禁明文日志）
+# 合并窗口：324✅ 325✅ 件1✅ 均已入 v3 main（2026-12-26 09:15 队二实证）
 on:
   workflow_dispatch:
+    inputs:
+      build_kind:
+        description: 'debug=验证包 release=正式签名包'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
 
 permissions:
   contents: write
@@ -23,7 +34,7 @@ jobs:
         with:
           path: shell
 
-      - name: JDK 17（Gradle 8.2.1/Groovy 不支持 runner 默认 Java 25，ASM 读 major 69 炸）
+      - name: JDK 17（Gradle 8.2.1 兼容）
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -57,24 +68,64 @@ jobs:
         working-directory: app
         run: npx cap sync android
 
-      - name: gradle assembleDebug
+      - name: debug 打包
+        if: github.event.inputs.build_kind == 'debug'
         working-directory: app/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
+      - name: release 打包（未签名）
+        if: github.event.inputs.build_kind == 'release'
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+
+      - name: 拉正式 keystore（件5，Release 资产）
+        if: github.event.inputs.build_kind == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download v5-release-keystore --repo 1535666021/chongdianzhuang-v5 -p cdz-release.keystore -D .
+
+      - name: apksigner 正式签名（密码=仓库 secrets，不落明文）
+        if: github.event.inputs.build_kind == 'release'
+        env:
+          STORE_PASS: ${{ secrets.CDZ_STORE_PASS }}
+          KEY_PASS: ${{ secrets.CDZ_KEY_PASS }}
+        run: |
+          APK_SIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -1)
+          UNSIGNED=app/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          [ -f "$UNSIGNED" ] || UNSIGNED=app/android/app/build/outputs/apk/release/app-release.apk
+          "$APK_SIGNER" sign --ks cdz-release.keystore --ks-key-alias cdz_release \
+            --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
+            --out app-release-signed.apk "$UNSIGNED"
+          "$APK_SIGNER" verify --print-certs app-release-signed.apk | head -5
+          keytool -printcert -jarfile app-release-signed.apk | grep -E 'Owner|SHA256' | head -4
+
       - name: 上传 APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: v5-apk-debug
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          name: v5-apk-${{ github.event.inputs.build_kind }}
+          path: |
+            app/android/app/build/outputs/apk/debug/app-debug.apk
+            app-release-signed.apk
 
       - name: 挂 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v5-debug-run${{ github.run_number }}" \
-            "app/android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk" \
-            --repo 1535666021/chongdianzhuang-v5 \
-            --title "V5 debug 一键出包 run${{ github.run_number }}" \
-            --notes "P0-326 件4 CI 流水线验证包（debug 签名）；正式签名首包待 324+件1 合并后出（红线②）"
+          if [ "${{ github.event.inputs.build_kind }}" = "release" ]; then
+            gh release create "v5-formal-run${{ github.run_number }}" \
+              app-release-signed.apk#充电桩订单助手-v5-正式-run${{ github.run_number }}.apk \
+              --repo 1535666021/chongdianzhuang-v5 \
+              --title "V5 正式签名首包 run${{ github.run_number }}" \
+              --notes "P0-326 件5 正式包：含 324(删树+地址)+325(导出+导入)+件1(体验7项+件8图标)。签名=正式 keystore(cdz_release)。"
+          else
+            gh release create "v5-debug-run${{ github.run_number }}" \
+              app/android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk \
+              --repo 1535666021/chongdianzhuang-v5 \
+              --title "V5 debug 一键出包 run${{ github.run_number }}" \
+              --notes "P0-326 件4 CI 流水线验证包（debug 签名）"
+          fi
