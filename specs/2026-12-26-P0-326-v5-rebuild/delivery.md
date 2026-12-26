@@ -47,3 +47,20 @@
 件5：keytool 正式 keystore（密码随机、文件挂 Release 附件、密码单独通道给甲方、禁入任何仓）。
 
 V5施工队二 · 交付
+
+■ 件2 v3 撤壳分支（已建待合并，未碰 main）
+- 分支 task/2026-12-26-P0-326-v5-rebuild-b @ 5ecbeb6865（基于 main c0e371266a）
+- 回拉实证：android/→Not Found（95 节点全删）、capacitor.config.ts→Not Found、
+  package.json 壳依赖清零（@capacitor/android|cli|core 全去、build:shell 已删）
+- __APP_SHELL__ 开关完整保留（vite.config.ts 定义 + src/main.tsx 引用），PWA 零影响
+- 与件1（队一 src 改动）零文件交集；合并顺序=件1 先合、本分支后合（书令，禁反向）
+
+■ 件5 正式 keystore（已就绪，首包待合并窗口）
+- keytool 生成：alias=cdz_release，RSA 2048，有效期 10950 天（30 年），dname CN=CDZ Order App
+- 挂 v5 Release：v5-release-keystore / asset cdz-release.keystore（2738B）
+- 密码：storepass/keypass 各 24 位随机 hex，单独通道发甲方（本聊天），禁入任何仓；
+  keystore 回验通过（keytool -list 双密码可读，证书 SHA256 与库内指纹一致）
+- 文件 sha256=ed64c67e91867c21…（全文见 Release notes）
+- 正式首包流程预备（合并窗口口令到后执行）：workflow 增签名段（拉 keystore→
+  assembleRelease→apksigner sign --ks）→ jarsigner -verify 应显 Owner CN=CDZ Order App
+  → Release 挂正式 APK → 飞行模式冷启验证
