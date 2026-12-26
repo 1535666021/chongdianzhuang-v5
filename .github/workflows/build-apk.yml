@@ -30,10 +30,12 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - name: 壳拷入 v3 工作区
+      - name: 壳拷入 v3 工作区（先删 v3 自带 android/ 再拷，防 cp -r 嵌套成 android/android）
         run: |
+          rm -rf app/android
           cp -r shell/android app/android
           cp shell/capacitor.config.ts app/capacitor.config.ts
+          cat android 2>/dev/null; head -3 app/android/gradle/wrapper/gradle-wrapper.properties
 
       - name: npm ci
         working-directory: app
