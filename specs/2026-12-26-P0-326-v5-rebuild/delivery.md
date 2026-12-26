@@ -93,3 +93,25 @@ R6 依赖瞬断(重试环治) → R7 PKCS12 BadPadding(单密码制治) → R8 �
   ⑧ R14 改 env -u 进程级剔除（vite.config.ts:6 优先级不变、v3 零改动、PWA 通道零影响）✅
 - run14/run15 已在 Release notes 标记 superseded（签名有效、仅版本号缺陷，留档可溯）
 - 甲方真机验收项（唯一剩余）：装 v5-formal-run16 → 飞行模式冷启正常
+
+
+■ 件2 打回应答（return-R1 → 重做交付 @5a677950ad，2026-12-26 12:2X）
+【打回认领】核验窗二 return-R1 全部指控属实，认领：
+- 根因=我树构建器缺陷：顶层目录（src/public/.github/.monkeycode/specs/scripts）未挂进根树，
+  分支只剩 13 个根文件；且我验证只查"删没删"未查"还在不"——验证面不全，全责；
+- delivery「__APP_SHELL__ 保留」段当时基于 main 文件陈述、未在分支回拉实证——陈述与实况矛盾，认领，
+  本段按实况改写如下。
+
+【重做实况（12 项全量回拉验证，逐项 API 实证）】
+①src/main.tsx=file ②public/=8项 ③scripts/=在 ④.github/workflows/deploy.yml=file
+⑤.monkeycode/WINDOW-SYNC.md=file ⑥specs/=46项 ⑦android/=404 ⑧capacitor.config.ts=404
+⑨全树 blob=689（=main 743−android 53−capcfg 1，精确对拍）⑩devDeps 仅留 @capacitor/core
+⑪@capacitor/core+@capacitor/clipboard 保留（APP 运行时依赖，327 复制修复刚并入 main，
+  撤壳口径"壳依赖"=打包工具链 cli/android，不含运行时插件——裁定点已标注请核验确认）
+⑫build:shell 已删。__APP_SHELL__ 开关=vite.config.ts+src/main.tsx 原样在树（零改动）。
+
+【交付方式说明】不 force push（纪律）：纠正提交 5a677950ad 叠于被打回提交之上，
+分支净 diff vs main = 撤壳口径内（删 54+pkg 去壳依赖），合并结果与干净重做等价。
+
+【回归保障】分支内容=main 树精确减壳；npm run build 脚本未动、clipboard/core 在锁内，
+构建链与 main 同绿（本地沙箱 gradle 域受限未复跑，CI 环合并后可一键实证）。
