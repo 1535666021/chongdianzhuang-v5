@@ -84,3 +84,12 @@ R6 依赖瞬断(重试环治) → R7 PKCS12 BadPadding(单密码制治) → R8 �
 ■ 欠件（唯一）
 件2 v3 撤壳分支 task/2026-12-26-P0-326-v5-rebuild-b @5ecbeb6865——待核验窗合并（需甲方「合并 P0-326 件2」口令；
 窗口顺序已满足：件1 已合 main ✅）。合并后 v3 仓即完成撤壳，P0-326 全单可销号。
+
+■ 件5 正式首包 · 终版（v5-formal-run16，取代 run14/run15）
+- run=51881082976 → Release v5-formal-run16（3,570,388B，sha256=69335f82c03ceec5786b…）
+- 验签：Owner=CN=CDZ Order App（证书 SHA256=BB:2F:68:3A…3531，与 keystore 出生指纹闭合）
+- 版本号三体一致实证：包内 version.json=c878491 == 出包时刻 v3 main HEAD（c878491）== 面板证据
+- 八连修口链补两环：⑦ R13 step env 置空 GITHUB_SHA 无效（GITHUB_*=runner 保留变量，实证），
+  ⑧ R14 改 env -u 进程级剔除（vite.config.ts:6 优先级不变、v3 零改动、PWA 通道零影响）✅
+- run14/run15 已在 Release notes 标记 superseded（签名有效、仅版本号缺陷，留档可溯）
+- 甲方真机验收项（唯一剩余）：装 v5-formal-run16 → 飞行模式冷启正常
