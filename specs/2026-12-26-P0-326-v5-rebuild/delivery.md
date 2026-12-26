@@ -115,3 +115,9 @@ R6 依赖瞬断(重试环治) → R7 PKCS12 BadPadding(单密码制治) → R8 �
 
 【回归保障】分支内容=main 树精确减壳；npm run build 脚本未动、clipboard/core 在锁内，
 构建链与 main 同绿（本地沙箱 gradle 域受限未复跑，CI 环合并后可一键实证）。
+
+■ 件2 重做补证（build 绿，直接应答 return-R1 证据#4）
+- 重做分支 @5a677950ad 本地全链：npm ci RC=0（node_modules 仅 @capacitor/clipboard+core，
+  cli/android 已随 devDeps 清除）→ npm run build 前置/后置 BUILD CHECK 全过、tsc 0 错、
+  invariants 7/7（fault 段为脚本自带容错探针，非失败）→ 与打回书「main HEAD 构建全绿」同环境同绿。
+- 结论：return-R1 六条修复要求全部闭环（1-6 逐条对应 delivery 本节与前节 12 项验证）。
