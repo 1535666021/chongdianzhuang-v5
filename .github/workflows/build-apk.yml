@@ -64,6 +64,9 @@ jobs:
           VITE_APP_SHELL: "true"
         run: env -u GITHUB_SHA npm run build   # P0-326件5修口: GITHUB_SHA为runner保留变量不可env覆盖;env -u进程级剔除,版本号回落VITE_APP_VERSION(=v3 main SHA)
 
+      - name: 装 Capacitor CLI+Android 平台（2026-12-27 直令修：件2撤壳落main后 v3 不再自带 @capacitor/cli+android，npx 拉取报 could not determine executable to run → cap sync 必挂）
+        working-directory: app
+        run: npm i --no-save @capacitor/cli@6.2.4 @capacitor/android@6.2.4
       - name: cap sync android
         working-directory: app
         run: npx --yes @capacitor/cli@6 sync android
@@ -136,7 +139,7 @@ jobs:
               app-release-signed.apk#充电桩订单助手-v5-正式-run${{ github.run_number }}.apk \
               --repo 1535666021/chongdianzhuang-v5 \
               --title "V5 正式签名首包 run${{ github.run_number }}" \
-              --notes "P0-326 件5 正式包：含 324(删树+地址)+325(导出+导入)+件1(体验7项+件8图标)。签名=正式 keystore(cdz_release)。"
+              --notes "P0-326 件5 正式包：拉取 v3 main 发布时最新全量（甲方12-26 13:20令=全部改动合并后一次性出包）。签名=正式 keystore(cdz_release)。"
           else
             gh release create "v5-debug-run${{ github.run_number }}" \
               app/android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk \
