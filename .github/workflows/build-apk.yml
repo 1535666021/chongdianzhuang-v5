@@ -1,0 +1,72 @@
+name: V5-APK一键出包
+# P0-326 件4：拉 v3 main → npm ci → build(注入 __APP_SHELL__=true) → 壳拷入工作区 → cap sync → assembleDebug → APK 挂 artifact+Release
+# 正式签名版(件5)待 324+件1 合并后由队二增补，本 workflow 现阶段只出 debug 包验证流水线
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉 v3 main（业务源码+PWA）
+        uses: actions/checkout@v4
+        with:
+          repository: 1535666021/chongdianzhuang-v3
+          ref: main
+          path: app
+
+      - name: 拉 v5（android 壳 + capacitor 配置）
+        uses: actions/checkout@v4
+        with:
+          path: shell
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: 壳拷入 v3 工作区
+        run: |
+          cp -r shell/android app/android
+          cp shell/capacitor.config.ts app/capacitor.config.ts
+
+      - name: npm ci
+        working-directory: app
+        run: npm ci
+
+      - name: 构建（注入 __APP_SHELL__=true）
+        working-directory: app
+        env:
+          VITE_APP_SHELL: "true"
+        run: npm run build
+
+      - name: cap sync android
+        working-directory: app
+        run: npx cap sync android
+
+      - name: gradle assembleDebug
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: 上传 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: v5-apk-debug
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: 挂 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v5-debug-run${{ github.run_number }}" \
+            "app/android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk" \
+            --repo 1535666021/chongdianzhuang-v5 \
+            --title "V5 debug 一键出包 run${{ github.run_number }}" \
+            --notes "P0-326 件4 CI 流水线验证包（debug 签名）；正式签名首包待 324+件1 合并后出（红线②）"
