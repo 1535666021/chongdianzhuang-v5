@@ -62,8 +62,7 @@ jobs:
         working-directory: app
         env:
           VITE_APP_SHELL: "true"
-          GITHUB_SHA: ""   # P0-326件5修口: vite.config.ts:6 GITHUB_SHA优先于VITE_APP_VERSION,跨仓CI须置空,版本号归属v3 main
-        run: npm run build
+        run: env -u GITHUB_SHA npm run build   # P0-326件5修口: GITHUB_SHA为runner保留变量不可env覆盖;env -u进程级剔除,版本号回落VITE_APP_VERSION(=v3 main SHA)
 
       - name: cap sync android
         working-directory: app
