@@ -95,6 +95,13 @@ jobs:
           STORE_PASS: ${{ secrets.CDZ_STORE_PASS }}
           KEY_PASS: ${{ secrets.CDZ_KEY_PASS }}
         run: |
+          echo "[diag] 密码哈希对拍(不回显明文):"
+          echo -n "$STORE_PASS" | sha256sum
+          echo -n "$KEY_PASS" | sha256sum
+          echo "[diag] keystore 文件哈希:"
+          sha256sum cdz-release.keystore
+          echo "[diag] keytool 回验:"
+          keytool -list -keystore cdz-release.keystore -storepass "$STORE_PASS" 2>&1 | head -4
           APK_SIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -1)
           UNSIGNED=app/android/app/build/outputs/apk/release/app-release-unsigned.apk
           [ -f "$UNSIGNED" ] || UNSIGNED=app/android/app/build/outputs/apk/release/app-release.apk
@@ -103,7 +110,6 @@ jobs:
             --out app-release-signed.apk "$UNSIGNED"
           "$APK_SIGNER" verify --print-certs app-release-signed.apk | head -5
           keytool -printcert -jarfile app-release-signed.apk | grep -E 'Owner|SHA256' | head -4
-
       - name: 上传 APK artifact
         uses: actions/upload-artifact@v4
         with:
