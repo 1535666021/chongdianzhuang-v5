@@ -35,7 +35,7 @@ jobs:
           rm -rf app/android
           cp -r shell/android app/android
           cp shell/capacitor.config.ts app/capacitor.config.ts
-          cat android 2>/dev/null; head -3 app/android/gradle/wrapper/gradle-wrapper.properties
+          grep distributionUrl app/android/gradle/wrapper/gradle-wrapper.properties
 
       - name: npm ci
         working-directory: app
