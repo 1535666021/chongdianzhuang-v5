@@ -73,14 +73,20 @@ jobs:
         working-directory: app/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          for i in 1 2 3; do
+            ./gradlew assembleDebug --stacktrace -Dorg.gradle.internal.repository.max.retries=8 && break
+            echo "[retry] assembleDebug 第 $i 次失败,15s 后重试"; sleep 15
+          done
 
       - name: release 打包（未签名）
         if: github.event.inputs.build_kind == 'release'
         working-directory: app/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace
+          for i in 1 2 3; do
+            ./gradlew assembleRelease --stacktrace -Dorg.gradle.internal.repository.max.retries=8 && break
+            echo "[retry] assembleRelease 第 $i 次失败,15s 后重试"; sleep 15
+          done
 
       - name: 拉正式 keystore（件5，Release 资产）
         if: github.event.inputs.build_kind == 'release'
