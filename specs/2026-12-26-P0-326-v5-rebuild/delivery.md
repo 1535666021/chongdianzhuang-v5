@@ -64,3 +64,23 @@ V5施工队二 · 交付
 - 正式首包流程预备（合并窗口口令到后执行）：workflow 增签名段（拉 keystore→
   assembleRelease→apksigner sign --ks）→ jarsigner -verify 应显 Owner CN=CDZ Order App
   → Release 挂正式 APK → 飞行模式冷启验证
+
+■ 件5 正式签名首包（已出包验签 ✅，2026-12-26 09:52）
+- 出包 run：51879309311（workflow run_number=14）→ Release `v5-formal-run14`
+- 资产：app-release-signed.apk（3,570,388B），sha256=309b49f0af7ec01490f5…
+- 验签三证：
+  ① CI 内 apksigner verify → V3.0 Signer DN=CN=CDZ Order App, OU=CDZ, O=YANG, L=Anqing, ST=Anhui, C=CN
+  ② CI 内 keytool -printcert → 证书 SHA256=BB:2F:68:3A…3531
+  ③ 本地下载回拉重验 → Owner 与证书指纹与 keystore 出生指纹完全一致（ed64c67e 库 ↔ bb2f683a 证书闭合）
+- 密码路径：仓库 secrets（CDZ_STORE_PASS/CDZ_KEY_PASS），全程无明文落库/落日志（哈希对拍法实证）
+- 含件成果：324（删树+地址）+325（导出+导入，09:05 部署）+件1（体验 7 项+件8图标，compare API 实证在 main）
+- 待甲方真机验收项：安装正式包 + 飞行模式冷启正常（验收条款，真机侧唯一剩余项）
+
+■ 七连修口链（正式包出包全记录，全 run 号可溯）
+R6 依赖瞬断(重试环治) → R7 PKCS12 BadPadding(单密码制治) → R8 同瞬断(重试环) → R9 诊断排除secrets/资产嫌疑
+→ R10/R11 Missing input APK(行内注释吞续行反斜杠治) → R12 ✅ 全绿
+支线修口：gradle file:///tmp 本地路径 / cp -r 嵌套 / bash -e 调试行 / runner Java25 钉 JDK17（见件3/件4 段）
+
+■ 欠件（唯一）
+件2 v3 撤壳分支 task/2026-12-26-P0-326-v5-rebuild-b @5ecbeb6865——待核验窗合并（需甲方「合并 P0-326 件2」口令；
+窗口顺序已满足：件1 已合 main ✅）。合并后 v3 仓即完成撤壳，P0-326 全单可销号。
