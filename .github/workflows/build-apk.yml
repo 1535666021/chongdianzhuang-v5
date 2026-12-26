@@ -23,6 +23,12 @@ jobs:
         with:
           path: shell
 
+      - name: JDK 17（Gradle 8.2.1/Groovy 不支持 runner 默认 Java 25，ASM 读 major 69 炸）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Node 20
         uses: actions/setup-node@v4
         with:
