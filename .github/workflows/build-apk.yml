@@ -112,7 +112,7 @@ jobs:
           UNSIGNED=app/android/app/build/outputs/apk/release/app-release-unsigned.apk
           [ -f "$UNSIGNED" ] || UNSIGNED=app/android/app/build/outputs/apk/release/app-release.apk
           "$APK_SIGNER" sign --ks cdz-release.keystore --ks-key-alias cdz_release \
-            --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
+            --ks-pass env:STORE_PASS --key-pass env:STORE_PASS  # PKCS12 单密码制:keytool 生成时 -keypass 被忽略,密钥实以 storepass 加密 \
             --out app-release-signed.apk "$UNSIGNED"
           "$APK_SIGNER" verify --print-certs app-release-signed.apk | head -5
           keytool -printcert -jarfile app-release-signed.apk | grep -E 'Owner|SHA256' | head -4
