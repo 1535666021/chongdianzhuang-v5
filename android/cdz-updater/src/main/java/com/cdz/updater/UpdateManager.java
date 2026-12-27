@@ -24,6 +24,16 @@ import java.util.regex.Pattern;
  *  目录：files/updates/<version>/<原路径>（半成品幂等续传）+ files/updates/current.txt（原子切换标记）。
  *  下载源=v3 Pages 线上 dist；校验=清单文件数+单文件非空；apply=verify 后写 current 标记。 */
 public class UpdateManager {
+    /** P0-335-R5（甲方12-28令）：全链路日志——固定写 下载/充电桩订单助手/cdz-update.log（文件管理器直达，别放 filesDir 里找不到） */
+    public static synchronized void log(String msg) {
+        try {
+            java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "充电桩订单助手");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "cdz-update.log"), true);
+            w.write(new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date()) + " " + msg + "\n");
+            w.close();
+        } catch (Exception ignored) { }
+    }
     private static final String BASE = "https://1535666021.github.io/chongdianzhuang-v3";
     private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(/assets/[^\"?]+)");
     private static final Pattern ICON_REF = Pattern.compile("\"src\"\\s*:\\s*\"(/[^\"]+)\"");
@@ -102,6 +112,7 @@ public class UpdateManager {
 
     /** 幂等下载：已存在且非空的文件跳过（续传点=半成品目录） */
     public boolean download(String version, Progress cb) {
+        log("[DL] start v=" + version);
         try {
             List<String> files = manifestFor(version);
             File dir = new File(updatesDir(), version);
@@ -114,7 +125,7 @@ public class UpdateManager {
                 if (parent != null && !parent.exists()) parent.mkdirs();
                 HttpURLConnection c = (HttpURLConnection) new URL(BASE + path + "?t=" + System.currentTimeMillis()).openConnection();
                 c.setConnectTimeout(3000); c.setReadTimeout(15000);
-                if (c.getResponseCode() != 200) { c.disconnect(); return false; }
+                if (c.getResponseCode() != 200) { log("[DL] FAIL http " + c.getResponseCode() + " " + path); c.disconnect(); return false; }
                 FileOutputStream fos = new FileOutputStream(out);
                 InputStream in = c.getInputStream();
                 byte[] buf = new byte[8192]; int n;
@@ -132,9 +143,11 @@ public class UpdateManager {
             for (String p : files) mw.write(p + " " + new java.io.File(dir, p.replaceFirst("^/", "")).length() + "\n");
             mw.close();
             markPending(version);
+            log("[DL] OK v=" + version + " files=" + files.size() + " sha=" + sha256Of(new java.io.File(dir, "index.html")));
             return true;
         } catch (Exception e) {
             android.util.Log.e("CdzUpdater", "download fail", e);
+            log("[DL] EX " + e.getClass().getSimpleName() + ": " + e.getMessage());
             return false;
         }
     }
@@ -181,13 +194,14 @@ public class UpdateManager {
                     int sp = line.lastIndexOf(' ');
                     if (sp > 0) { try { expectSize = Long.parseLong(line.substring(sp + 1).trim()); path = line.substring(0, sp).trim(); } catch (Exception ignored) { path = line; expectSize = -1; } }
                     File f = new File(dir, path.replaceFirst("^/", ""));
-                    if (!f.exists() || f.length() == 0) return false;
-                    if (expectSize >= 0 && f.length() != expectSize) return false;
+                    if (!f.exists() || f.length() == 0) { log("[VF] FAIL missing/empty " + path); return false; }
+                    if (expectSize >= 0 && f.length() != expectSize) { log("[VF] FAIL size " + path + " " + f.length() + "!=" + expectSize); return false; }
                 }
                 if (headSha != null && !headSha.isEmpty()) {
                     String now = sha256Of(new File(dir, "index.html"));
-                    if (now.isEmpty() || !now.equalsIgnoreCase(headSha)) return false;
+                    if (now.isEmpty() || !now.equalsIgnoreCase(headSha)) { log("[VF] FAIL sha mismatch v=" + version); return false; }
                 }
+                log("[VF] PASS v=" + version + " entries=" + files.size());
                 return true;
             }
             // 旧包兼容（无 manifest.list）：回退联网清单+存在性校验
@@ -201,6 +215,7 @@ public class UpdateManager {
 
     /** P0-335-R4（甲方12-28令③）：看门狗回滚目标——apply 前把当前可用版本记为 last-good */
     public void rollback() {
+        log("[RB] watchdog rollback");
         try {
             File lg = new File(updatesDir(), "lastgood.txt");
             if (lg.exists()) {
@@ -214,6 +229,7 @@ public class UpdateManager {
 
     public void apply(String version) throws Exception {
         String prev = currentVersion();
+        log("[AP] apply v=" + version + " prev=" + prev);
         if (prev != null && !prev.equals(version)) {
             FileOutputStream lg = new FileOutputStream(new File(updatesDir(), "lastgood.txt"));
             OutputStreamWriter lw = new OutputStreamWriter(lg, StandardCharsets.UTF_8);
