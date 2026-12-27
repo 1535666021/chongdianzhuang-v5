@@ -15,6 +15,7 @@ public class CdzUpdaterPlugin extends Plugin {
     @PluginMethod
     public void download(PluginCall call) {
         final String version = call.getString("version");
+        UpdateManager.log("[PL] download v=" + version);
         if (version == null || version.trim().isEmpty()) { call.reject("version required"); return; }
         final UpdateManager mgr = UpdateManager.get();
         new Thread(() -> {
@@ -36,11 +37,13 @@ public class CdzUpdaterPlugin extends Plugin {
         String version = call.getString("version");
         final UpdateManager mgr = UpdateManager.get();
         if (version == null || version.trim().isEmpty()) version = mgr.pendingVersion();
+        UpdateManager.log("[PL] apply v=" + version);
         final String v = version;
         new Thread(() -> {
             try {
-                if (v == null || !mgr.verify(v)) { call.reject("verify failed"); return; }
+                if (v == null || !mgr.verify(v)) { UpdateManager.log("[PL] apply REJECT verify-failed v=" + v); call.reject("verify failed"); return; }
                 mgr.apply(v);
+                UpdateManager.log("[PL] apply OK v=" + v + " → reload");
                 getBridge().reload();
                 call.resolve();
             } catch (Exception e) {
@@ -78,5 +81,14 @@ public class CdzUpdaterPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("write failed", e);
         }
+    }
+
+    /** P0-335-R5：JS 侧日志通道——v3 启动时 window.onerror/unhandledrejection 经桥写入同一日志文件 */
+    @PluginMethod
+    public void log(PluginCall call) {
+        String msg = call.getString("msg", "");
+        String tag = call.getString("tag", "JS");
+        if (!msg.isEmpty()) UpdateManager.log("[" + tag + "] " + msg);
+        call.resolve();
     }
 }
