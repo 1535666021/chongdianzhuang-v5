@@ -36,9 +36,9 @@ public class UpdateManager {
     }
     private static final String BASE = "https://1535666021.github.io/chongdianzhuang-v3";
     // P0-335-R6 fix(甲方12-28令·先查清再重生成)：线上dist为相对路径base(src="./assets/..")，旧正则要/assets开头→JS/CSS从未下载→换版新HTML引用新哈希名404卡死(卡屏史根因)。新正则兼容./或无斜杠，收全部本地资源；外链不匹配。
-    private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(?:\.?/)?([^\"?]+)\"");
+    private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\\"(?:\\.?/)?([^\\"?]+)\\"");
     // manifest 图标同理（兼容无斜杠与 ./ 两种）
-    private static final Pattern ICON_REF = Pattern.compile("\"src\"\s*:\s*\"(?:\.?/)?([^\"]+)\"");
+    private static final Pattern ICON_REF = Pattern.compile("\\"src\\"\\s*:\\s*\\"(?:\\.?/)?([^\\"]+)\\"");
 
     public interface Progress { void on(int done, int total); }
 
@@ -102,14 +102,6 @@ public class UpdateManager {
 
     private String httpGet(String u) throws Exception {
 
-    /** R6：捕获值归一化——统一补前导 /；外链/协议/data/根路径 返回 null 不收 */
-    private String normPath(String p) {
-        if (p == null) return null;
-        p = p.trim();
-        if (p.isEmpty() || p.equals("/")) return null;
-        if (p.startsWith("http://") || p.startsWith("https://") || p.startsWith("//") || p.startsWith("data:")) return null;
-        return p.startsWith("/") ? p : "/" + p;
-    }
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         c.setConnectTimeout(10000); c.setReadTimeout(20000); // R6弱网加固
         c.setRequestProperty("Cache-Control", "no-cache");
@@ -119,6 +111,14 @@ public class UpdateManager {
         String line; while ((line = r.readLine()) != null) sb.append(line).append('\n');
         r.close(); c.disconnect();
         return sb.toString();
+    }
+    /** R6：捕获值归一化——统一补前导 /；外链/协议/data/根路径 返回 null 不收 */
+    private String normPath(String p) {
+        if (p == null) return null;
+        p = p.trim();
+        if (p.isEmpty() || p.equals("/")) return null;
+        if (p.startsWith("http://") || p.startsWith("https://") || p.startsWith("//") || p.startsWith("data:")) return null;
+        return p.startsWith("/") ? p : "/" + p;
     }
 
     /** 幂等下载：已存在且非空的文件跳过（续传点=半成品目录） */
