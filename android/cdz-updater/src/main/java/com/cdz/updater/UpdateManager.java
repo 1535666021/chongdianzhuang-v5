@@ -124,6 +124,11 @@ public class UpdateManager {
                 done++;
                 cb.on(done, files.size());
             }
+            // P0-335-R3（甲方12-27真机打回修复②）：下载即落本地清单——verify 改纯本地对拍，apply 弱网/离线可用
+            java.io.File mList = new java.io.File(dir, "manifest.list");
+            OutputStreamWriter mw = new OutputStreamWriter(new FileOutputStream(mList), StandardCharsets.UTF_8);
+            for (String p : files) mw.write(p + "\n");
+            mw.close();
             markPending(version);
             return true;
         } catch (Exception e) {
@@ -133,11 +138,24 @@ public class UpdateManager {
     }
 
     /** 原子换版前置校验：清单文件全量非空才允许切标记 */
+    /** P0-335-R3：本地清单优先（download 已落盘）——apply 零网络依赖；无本地清单回退联网（兼容旧下载目录） */
+    private List<String> localManifest(File dir) {
+        File m = new File(dir, "manifest.list");
+        if (!m.exists()) return null;
+        List<String> out = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(m), StandardCharsets.UTF_8))) {
+            String l;
+            while ((l = r.readLine()) != null) { l = l.trim(); if (!l.isEmpty()) out.add(l); }
+        } catch (Exception e) { return null; }
+        return out.isEmpty() ? null : out;
+    }
+
     public boolean verify(String version) {
         try {
             File dir = new File(updatesDir(), version);
             if (!dir.isDirectory()) return false;
-            List<String> files = manifestFor(version);
+            List<String> files = localManifest(dir);
+            if (files == null) files = manifestFor(version);
             for (String path : files) {
                 File f = new File(dir, path.replaceFirst("^/", ""));
                 if (!f.exists() || f.length() == 0) return false;
