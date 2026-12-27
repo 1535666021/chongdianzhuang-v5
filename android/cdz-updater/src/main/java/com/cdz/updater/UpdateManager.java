@@ -127,7 +127,9 @@ public class UpdateManager {
             // P0-335-R3（甲方12-27真机打回修复②）：下载即落本地清单——verify 改纯本地对拍，apply 弱网/离线可用
             java.io.File mList = new java.io.File(dir, "manifest.list");
             OutputStreamWriter mw = new OutputStreamWriter(new FileOutputStream(mList), StandardCharsets.UTF_8);
-            for (String p : files) mw.write(p + "\n");
+            // P0-335-R4（甲方12-28令①）：完整性指纹——index.html SHA256 + 每文件尺寸；verify 对拍，不过不准换
+            mw.write("#sha256:" + sha256Of(new java.io.File(dir, "index.html")) + "\n");
+            for (String p : files) mw.write(p + " " + new java.io.File(dir, p.replaceFirst("^/", "")).length() + "\n");
             mw.close();
             markPending(version);
             return true;
@@ -150,13 +152,46 @@ public class UpdateManager {
         return out.isEmpty() ? null : out;
     }
 
+    private String sha256Of(java.io.File f) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            FileInputStream in = new FileInputStream(f);
+            byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            in.close();
+            byte[] h = md.digest();
+            StringBuilder sb = new StringBuilder();
+            for (byte bb : h) sb.append(String.format("%02x", bb));
+            return sb.toString();
+        } catch (Exception e) { return ""; }
+    }
+
     public boolean verify(String version) {
         try {
             File dir = new File(updatesDir(), version);
             if (!dir.isDirectory()) return false;
             List<String> files = localManifest(dir);
-            if (files == null) files = manifestFor(version);
-            for (String path : files) {
+            if (files != null) {
+                // P0-335-R4：本地强校验——存在+非空+尺寸对拍+入口 index.html SHA256 对拍（半截/错码文件在此被拦）
+                String headSha = null;
+                for (String line : files) {
+                    if (line.startsWith("#sha256:")) { headSha = line.substring(8); continue; }
+                    String path = line;
+                    long expectSize = -1;
+                    int sp = line.lastIndexOf(' ');
+                    if (sp > 0) { try { expectSize = Long.parseLong(line.substring(sp + 1).trim()); path = line.substring(0, sp).trim(); } catch (Exception ignored) { path = line; expectSize = -1; } }
+                    File f = new File(dir, path.replaceFirst("^/", ""));
+                    if (!f.exists() || f.length() == 0) return false;
+                    if (expectSize >= 0 && f.length() != expectSize) return false;
+                }
+                if (headSha != null && !headSha.isEmpty()) {
+                    String now = sha256Of(new File(dir, "index.html"));
+                    if (now.isEmpty() || !now.equalsIgnoreCase(headSha)) return false;
+                }
+                return true;
+            }
+            // 旧包兼容（无 manifest.list）：回退联网清单+存在性校验
+            for (String path : manifestFor(version)) {
                 File f = new File(dir, path.replaceFirst("^/", ""));
                 if (!f.exists() || f.length() == 0) return false;
             }
@@ -164,7 +199,26 @@ public class UpdateManager {
         } catch (Exception e) { return false; }
     }
 
+    /** P0-335-R4（甲方12-28令③）：看门狗回滚目标——apply 前把当前可用版本记为 last-good */
+    public void rollback() {
+        try {
+            File lg = new File(updatesDir(), "lastgood.txt");
+            if (lg.exists()) {
+                BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(lg), StandardCharsets.UTF_8));
+                String v = r.readLine(); r.close();
+                if (v != null && !v.trim().isEmpty() && new File(updatesDir(), v.trim()).isDirectory()) { apply(v.trim()); return; }
+            }
+            if (currentFile().exists()) currentFile().delete(); // 无 last-good：清 current 回内置 payload（APK 内嵌，必可用）
+        } catch (Exception ignored) { }
+    }
+
     public void apply(String version) throws Exception {
+        String prev = currentVersion();
+        if (prev != null && !prev.equals(version)) {
+            FileOutputStream lg = new FileOutputStream(new File(updatesDir(), "lastgood.txt"));
+            OutputStreamWriter lw = new OutputStreamWriter(lg, StandardCharsets.UTF_8);
+            lw.write(prev); lw.close();
+        }
         FileOutputStream fos = new FileOutputStream(currentFile());
         OutputStreamWriter w = new OutputStreamWriter(fos, StandardCharsets.UTF_8);
         w.write(version); w.close();
