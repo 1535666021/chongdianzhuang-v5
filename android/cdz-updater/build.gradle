@@ -11,4 +11,6 @@ android {
 
 dependencies {
     compileOnly project(':capacitor-android')
+    // 直令修（甲方12-27）：FileProvider(androidx.core) 编译期可见——compileOnly 不传递 capacitor-android 的依赖
+    compileOnly 'androidx.core:core:1.13.1'
 }
