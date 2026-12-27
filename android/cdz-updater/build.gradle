@@ -1,0 +1,14 @@
+// P0-335：cdz-updater 本地模块（v5 仅壳铁律——本模块为壳层更新通道，零业务源码）
+apply plugin: 'com.android.library'
+
+android {
+    namespace "com.cdz.updater"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+    }
+}
+
+dependencies {
+    compileOnly project(':capacitor-android')
+}

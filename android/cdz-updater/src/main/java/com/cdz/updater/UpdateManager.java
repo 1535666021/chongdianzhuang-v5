@@ -1,0 +1,157 @@
+package com.cdz.updater;
+
+import android.content.Context;
+import android.webkit.WebResourceResponse;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** P0-335：壳内就地换版核心（等价 https://localhost 方案——BridgeWebViewClient 拦截回环，零外网）。
+ *  目录：files/updates/<version>/<原路径>（半成品幂等续传）+ files/updates/current.txt（原子切换标记）。
+ *  下载源=v3 Pages 线上 dist；校验=清单文件数+单文件非空；apply=verify 后写 current 标记。 */
+public class UpdateManager {
+    private static final String BASE = "https://1535666021.github.io/chongdianzhuang-v3";
+    private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(/assets/[^\"?]+)");
+    private static final Pattern ICON_REF = Pattern.compile("\"src\"\\s*:\\s*\"(/[^\"]+)\"");
+
+    public interface Progress { void on(int done, int total); }
+
+    private final Context ctx;
+    private static UpdateManager inst;
+
+    public static synchronized UpdateManager init(Context c) {
+        if (inst == null) inst = new UpdateManager(c.getApplicationContext());
+        return inst;
+    }
+    public static UpdateManager get() { return inst; }
+
+    private UpdateManager(Context c) { this.ctx = c; }
+
+    private File updatesDir() { return new File(ctx.getFilesDir(), "updates"); }
+    private File currentFile() { return new File(updatesDir(), "current.txt"); }
+
+    public String currentVersion() {
+        try {
+            if (!currentFile().exists()) return null;
+            BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(currentFile()), StandardCharsets.UTF_8));
+            String v = r.readLine(); r.close();
+            return (v == null || v.trim().isEmpty()) ? null : v.trim();
+        } catch (Exception e) { return null; }
+    }
+
+    /** 下载清单：静态四件 + index.html 提取 assets/* + manifest 提取 icons */
+    private List<String> manifestFor(String version) throws Exception {
+        Set<String> set = new LinkedHashSet<>();
+        String[] statik = {"/index.html", "/manifest.webmanifest", "/sw.js", "/version.json"};
+        for (String s : statik) set.add(s);
+        String html = httpGet(BASE + "/index.html?t=" + System.currentTimeMillis());
+        Matcher m = ASSET_REF.matcher(html);
+        while (m.find()) set.add(m.group(1));
+        String mf = httpGet(BASE + "/manifest.webmanifest?t=" + System.currentTimeMillis());
+        Matcher mi = ICON_REF.matcher(mf);
+        while (mi.find()) set.add(mi.group(1));
+        return new ArrayList<>(set);
+    }
+
+    private String httpGet(String u) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+        c.setConnectTimeout(3000); c.setReadTimeout(5000);
+        c.setRequestProperty("Cache-Control", "no-cache");
+        InputStream in = c.getInputStream();
+        StringBuilder sb = new StringBuilder();
+        BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+        String line; while ((line = r.readLine()) != null) sb.append(line).append('\n');
+        r.close(); c.disconnect();
+        return sb.toString();
+    }
+
+    /** 幂等下载：已存在且非空的文件跳过（续传点=半成品目录） */
+    public boolean download(String version, Progress cb) {
+        try {
+            List<String> files = manifestFor(version);
+            File dir = new File(updatesDir(), version);
+            if (!dir.exists() && !dir.mkdirs()) return false;
+            int done = 0;
+            for (String path : files) {
+                File out = new File(dir, path.replaceFirst("^/", ""));
+                if (out.exists() && out.length() > 0) { done++; cb.on(done, files.size()); continue; }
+                File parent = out.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                HttpURLConnection c = (HttpURLConnection) new URL(BASE + path + "?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(3000); c.setReadTimeout(15000);
+                if (c.getResponseCode() != 200) { c.disconnect(); return false; }
+                FileOutputStream fos = new FileOutputStream(out);
+                InputStream in = c.getInputStream();
+                byte[] buf = new byte[8192]; int n;
+                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                fos.close(); in.close(); c.disconnect();
+                if (out.length() == 0) return false;
+                done++;
+                cb.on(done, files.size());
+            }
+            return true;
+        } catch (Exception e) {
+            android.util.Log.e("CdzUpdater", "download fail", e);
+            return false;
+        }
+    }
+
+    /** 原子换版前置校验：清单文件全量非空才允许切标记 */
+    public boolean verify(String version) {
+        try {
+            File dir = new File(updatesDir(), version);
+            if (!dir.isDirectory()) return false;
+            List<String> files = manifestFor(version);
+            for (String path : files) {
+                File f = new File(dir, path.replaceFirst("^/", ""));
+                if (!f.exists() || f.length() == 0) return false;
+            }
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    public void apply(String version) throws Exception {
+        FileOutputStream fos = new FileOutputStream(currentFile());
+        OutputStreamWriter w = new OutputStreamWriter(fos, StandardCharsets.UTF_8);
+        w.write(version); w.close();
+    }
+
+    /** 拦截器响应：current 版本目录命中→返回文件流；否则 null 回退内置 assets */
+    public WebResourceResponse respond(String path) {
+        String cur = currentVersion();
+        if (cur == null) return null;
+        String p = path == null ? "/" : path;
+        if (p.equals("/") || p.isEmpty()) p = "/index.html";
+        File f = new File(new File(updatesDir(), cur), p.replaceFirst("^/", ""));
+        if (!f.exists() || f.length() == 0) return null;
+        try {
+            return new WebResourceResponse(mimeOf(p), "UTF-8", new FileInputStream(f));
+        } catch (Exception e) { return null; }
+    }
+
+    private String mimeOf(String path) {
+        if (path.endsWith(".html")) return "text/html";
+        if (path.endsWith(".js")) return "application/javascript";
+        if (path.endsWith(".css")) return "text/css";
+        if (path.endsWith(".json")) return "application/json";
+        if (path.endsWith(".webmanifest")) return "application/manifest+json";
+        if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".svg")) return "image/svg+xml";
+        if (path.endsWith(".woff2")) return "font/woff2";
+        return "application/octet-stream";
+    }
+}
