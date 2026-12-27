@@ -2,4 +2,8 @@ include ':app'
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
+// P0-335：cdz-updater 本地模块（壳内就地换版通道）
+include ':cdz-updater'
+project(':cdz-updater').projectDir = new File('./cdz-updater/')
+
 apply from: 'capacitor.settings.gradle'
