@@ -35,12 +35,10 @@ public class UpdateManager {
         } catch (Exception ignored) { }
     }
     private static final String BASE = "https://1535666021.github.io/chongdianzhuang-v3";
-    // P0-335-R6 fix(甲方12-28令·先查清再重生成)：线上dist为相对路径base(src="./assets/..")，旧正则要/assets开头→JS/CSS从未下载→换版新HTML引用新哈希名404卡死(卡屏史根因)。新正则兼容./或无斜杠，收全部本地资源；外链不匹配。
-    private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\\"(?:\\.?/)?([^\\"?]+)\\"");
-    // manifest 图标同理（兼容无斜杠与 ./ 两种）
-    private static final Pattern ICON_REF = Pattern.compile("\\"src\\"\\s*:\\s*\\"(?:\\.?/)?([^\\"]+)\\"");
+    private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(/assets/[^\"?]+)");
+    private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(?:\\.?/)?([^\"?]+)\"");
 
-    public interface Progress { void on(int done, int total); }
+    private static final Pattern ICON_REF = Pattern.compile("\"src\"\\s*:\\s*\"(?:\\.?/)?([^\"]+)\"");
 
     private final Context ctx;
     private static UpdateManager inst;
@@ -93,17 +91,16 @@ public class UpdateManager {
         for (String s : statik) set.add(s);
         String html = httpGet(BASE + "/index.html?t=" + System.currentTimeMillis());
         Matcher m = ASSET_REF.matcher(html);
-        while (m.find()) { String p = normPath(m.group(1)); if (p != null) set.add(p); }
+        while (m.find()) set.add(m.group(1));
         String mf = httpGet(BASE + "/manifest.webmanifest?t=" + System.currentTimeMillis());
         Matcher mi = ICON_REF.matcher(mf);
-        while (mi.find()) { String p = normPath(mi.group(1)); if (p != null) set.add(p); }
+        while (mi.find()) set.add(mi.group(1));
         return new ArrayList<>(set);
     }
 
     private String httpGet(String u) throws Exception {
-
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-        c.setConnectTimeout(10000); c.setReadTimeout(20000); // R6弱网加固
+        c.setConnectTimeout(3000); c.setReadTimeout(5000);
         c.setRequestProperty("Cache-Control", "no-cache");
         InputStream in = c.getInputStream();
         StringBuilder sb = new StringBuilder();
@@ -111,14 +108,6 @@ public class UpdateManager {
         String line; while ((line = r.readLine()) != null) sb.append(line).append('\n');
         r.close(); c.disconnect();
         return sb.toString();
-    }
-    /** R6：捕获值归一化——统一补前导 /；外链/协议/data/根路径 返回 null 不收 */
-    private String normPath(String p) {
-        if (p == null) return null;
-        p = p.trim();
-        if (p.isEmpty() || p.equals("/")) return null;
-        if (p.startsWith("http://") || p.startsWith("https://") || p.startsWith("//") || p.startsWith("data:")) return null;
-        return p.startsWith("/") ? p : "/" + p;
     }
 
     /** 幂等下载：已存在且非空的文件跳过（续传点=半成品目录） */
@@ -135,7 +124,7 @@ public class UpdateManager {
                 File parent = out.getParentFile();
                 if (parent != null && !parent.exists()) parent.mkdirs();
                 HttpURLConnection c = (HttpURLConnection) new URL(BASE + path + "?t=" + System.currentTimeMillis()).openConnection();
-                c.setConnectTimeout(10000); c.setReadTimeout(30000); // R6弱网加固
+                c.setConnectTimeout(3000); c.setReadTimeout(15000);
                 if (c.getResponseCode() != 200) { log("[DL] FAIL http " + c.getResponseCode() + " " + path); c.disconnect(); return false; }
                 FileOutputStream fos = new FileOutputStream(out);
                 InputStream in = c.getInputStream();
@@ -196,10 +185,6 @@ public class UpdateManager {
             if (!dir.isDirectory()) return false;
             List<String> files = localManifest(dir);
             if (files != null) {
-                // R6 fix④：清单必须含 .js（旧下载器漏抓 JS 的半成品目录永拦于此，防再次换到死包）
-                boolean hasJs = false;
-                for (String ln0 : files) { if (!ln0.startsWith("#") && ln0.trim().endsWith(".js")) { hasJs = true; break; } }
-                if (!hasJs) { log("[VF] FAIL legacy manifest without js v=" + version); return false; }
                 // P0-335-R4：本地强校验——存在+非空+尺寸对拍+入口 index.html SHA256 对拍（半截/错码文件在此被拦）
                 String headSha = null;
                 for (String line : files) {
