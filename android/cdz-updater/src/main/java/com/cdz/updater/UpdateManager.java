@@ -44,6 +44,27 @@ public class UpdateManager {
     private File updatesDir() { return new File(ctx.getFilesDir(), "updates"); }
     private File currentFile() { return new File(updatesDir(), "current.txt"); }
 
+    private File pendingFile() { return new File(updatesDir(), "pending.txt"); }
+
+    /** P0-335-R2（甲方12-27真机打回修复）：桥契约 apply() 无参（v3 侧调用不传 version）。
+     *  刚下载完成的版本落 pending.txt（杀进程重进后的换版确认也能拿到版本号）；apply 阶段读取。 */
+    public void markPending(String version) {
+        try {
+            FileOutputStream fos = new FileOutputStream(pendingFile());
+            OutputStreamWriter w = new OutputStreamWriter(fos, StandardCharsets.UTF_8);
+            w.write(version); w.close();
+        } catch (Exception e) { /* 标记失败不阻塞下载本体：apply 阶段无 pending 会显式 verify 失败 */ }
+    }
+
+    public String pendingVersion() {
+        try {
+            if (!pendingFile().exists()) return null;
+            BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(pendingFile()), StandardCharsets.UTF_8));
+            String v = r.readLine(); r.close();
+            return (v == null || v.trim().isEmpty()) ? null : v.trim();
+        } catch (Exception e) { return null; }
+    }
+
     public String currentVersion() {
         try {
             if (!currentFile().exists()) return null;
@@ -103,6 +124,7 @@ public class UpdateManager {
                 done++;
                 cb.on(done, files.size());
             }
+            markPending(version);
             return true;
         } catch (Exception e) {
             android.util.Log.e("CdzUpdater", "download fail", e);
