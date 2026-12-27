@@ -9,8 +9,11 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    static {
-        registerPlugin(CdzUpdaterPlugin.class); // P0-335：壳更新插件
+    public MainActivity() {
+        // P0-335：壳更新插件。Capacitor 6.2.4 源码实证 registerPlugin 为实例方法
+        // （public void registerPlugin(Class)，static 块调用=编译错"non-static method..."）；
+        // 官方子类扩展点=initialPlugins（protected），load() 建 Bridge 前统一入列
+        initialPlugins.add(CdzUpdaterPlugin.class);
     }
 
     @Override
