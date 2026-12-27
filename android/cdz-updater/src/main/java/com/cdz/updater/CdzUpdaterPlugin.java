@@ -63,6 +63,14 @@ public class CdzUpdaterPlugin extends Plugin {
             r.put("ok", true);
             r.put("path", out.getAbsolutePath());
             call.resolve(r);
+            // 直令（甲方12-27）：导出即弹开固定文件夹（下载/充电桩订单助手/），导入/上传都从这下刀——系统选择器会记住位置
+            try {
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", dir);
+                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                intent.setDataAndType(uri, "resource/folder");
+                intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(android.content.Intent.createChooser(intent, "打开导出文件夹").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception ignored) { /* 无文件管理器承接时静默——toast 已回执绝对路径 */ }
         } catch (Exception e) {
             call.reject("write failed", e);
         }
