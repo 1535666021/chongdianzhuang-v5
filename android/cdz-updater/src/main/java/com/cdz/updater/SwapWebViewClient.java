@@ -24,10 +24,29 @@ public class SwapWebViewClient extends BridgeWebViewClient {
         "};";
 
     private final UpdateManager mgr;
+    // P0-335-R4（甲方12-28令②）：启动看门狗——页面 15 秒没加载完=换版后新包起不来→自动回滚上一可用版本+重载
+    private final android.os.Handler watchdogHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable watchdog;
 
     public SwapWebViewClient(Bridge bridge, UpdateManager mgr) {
         super(bridge);
         this.mgr = mgr;
+    }
+
+    private void armWatchdog(final WebView view) {
+        disarmWatchdog();
+        watchdog = () -> { mgr.rollback(); view.reload(); };
+        watchdogHandler.postDelayed(watchdog, 15000);
+    }
+
+    private void disarmWatchdog() {
+        if (watchdog != null) { watchdogHandler.removeCallbacks(watchdog); watchdog = null; }
+    }
+
+    @Override
+    public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+        super.onPageStarted(view, url, favicon);
+        armWatchdog(view);
     }
 
     @Override
@@ -43,6 +62,7 @@ public class SwapWebViewClient extends BridgeWebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+        disarmWatchdog(); // 页面加载完成=新版可用，解除看门狗
         view.evaluateJavascript(INJECT, null);
     }
 }
