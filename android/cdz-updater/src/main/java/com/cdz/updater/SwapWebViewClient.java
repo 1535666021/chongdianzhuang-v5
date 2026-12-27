@@ -35,7 +35,7 @@ public class SwapWebViewClient extends BridgeWebViewClient {
 
     private void armWatchdog(final WebView view) {
         disarmWatchdog();
-        watchdog = () -> { mgr.rollback(); view.reload(); };
+        watchdog = () -> { UpdateManager.log("[WD] TIMEOUT 15s → rollback+reload url=" + view.getUrl()); mgr.rollback(); view.reload(); };
         watchdogHandler.postDelayed(watchdog, 15000);
     }
 
@@ -46,6 +46,7 @@ public class SwapWebViewClient extends BridgeWebViewClient {
     @Override
     public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
         super.onPageStarted(view, url, favicon);
+        UpdateManager.log("[PG] START " + url);
         armWatchdog(view);
     }
 
@@ -62,6 +63,7 @@ public class SwapWebViewClient extends BridgeWebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+        UpdateManager.log("[PG] FINISH " + url);
         disarmWatchdog(); // 页面加载完成=新版可用，解除看门狗
         view.evaluateJavascript(INJECT, null);
     }
