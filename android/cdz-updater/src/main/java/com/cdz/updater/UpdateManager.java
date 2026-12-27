@@ -35,10 +35,12 @@ public class UpdateManager {
         } catch (Exception ignored) { }
     }
     private static final String BASE = "https://1535666021.github.io/chongdianzhuang-v3";
-    private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(/assets/[^\"?]+)");
     private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(?:\\.?/)?([^\"?]+)\"");
 
     private static final Pattern ICON_REF = Pattern.compile("\"src\"\\s*:\\s*\"(?:\\.?/)?([^\"]+)\"");
+
+
+    public interface Progress { void on(int done, int total); }
 
     private final Context ctx;
     private static UpdateManager inst;
