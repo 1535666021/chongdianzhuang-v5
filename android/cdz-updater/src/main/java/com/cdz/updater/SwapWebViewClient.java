@@ -20,7 +20,8 @@ public class SwapWebViewClient extends BridgeWebViewClient {
         "  P.addListener('progress',function(e){if(onProgress)onProgress(e.done,e.total)});" +
         "  P.download({version:v}).then(function(r){resolve(!!r.ok)}).catch(function(){resolve(false)})" +
         "})}," +
-        "apply:function(){return window.Capacitor.Plugins.CdzUpdater.apply().then(function(){return true}).catch(function(){return false})}" +
+        "apply:function(){return window.Capacitor.Plugins.CdzUpdater.apply().then(function(){return true}).catch(function(){return false})}"+
+        "log:function(m,t){try{window.Capacitor.Plugins.CdzUpdater.log({msg:String(m),tag:t||\"JS\"})}catch(e){}}"  +
         "};";
 
     private final UpdateManager mgr;
