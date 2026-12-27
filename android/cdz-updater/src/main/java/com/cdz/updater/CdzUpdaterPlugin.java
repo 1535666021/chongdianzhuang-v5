@@ -44,4 +44,27 @@ public class CdzUpdaterPlugin extends Plugin {
             }
         }).start();
     }
+
+    /** 直令修（甲方12-27）：导出落盘——壳内 WebView 无下载监听器，blob 下载由 JS 转 base64 经此写
+     *  公共「下载/充电桩订单助手/」目录（API29+ 免权限），回执绝对路径给 JS 弹提示 */
+    @PluginMethod
+    public void writeFile(PluginCall call) {
+        String name = call.getString("name", "export.json");
+        String data = call.getString("data", "");
+        try {
+            byte[] bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+            java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "充电桩订单助手");
+            if (!dir.exists() && !dir.mkdirs()) { call.reject("mkdir failed"); return; }
+            java.io.File out = new java.io.File(dir, new java.io.File(name).getName());
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+            fos.write(bytes);
+            fos.close();
+            JSObject r = new JSObject();
+            r.put("ok", true);
+            r.put("path", out.getAbsolutePath());
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("write failed", e);
+        }
+    }
 }
