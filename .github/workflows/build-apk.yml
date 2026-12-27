@@ -80,6 +80,7 @@ jobs:
             ./gradlew assembleDebug --stacktrace -Dorg.gradle.internal.repository.max.retries=8 && break
             echo "[retry] assembleDebug 第 $i 次失败,15s 后重试"; sleep 15
           done
+          [ -f app/build/outputs/apk/debug/app-debug.apk ] || { echo "::error::assembleDebug 三跑全败：缺 app-debug.apk（原结构吞错显绿，P0-335 施工窗上报@12-27 09:06）"; exit 1; }
 
       - name: release 打包（未签名）
         if: github.event.inputs.build_kind == 'release'
@@ -90,6 +91,7 @@ jobs:
             ./gradlew assembleRelease --stacktrace -Dorg.gradle.internal.repository.max.retries=8 && break
             echo "[retry] assembleRelease 第 $i 次失败,15s 后重试"; sleep 15
           done
+          [ -f app/build/outputs/apk/release/app-release-unsigned.apk ] || [ -f app/build/outputs/apk/release/app-release.apk ] || { echo "::error::assembleRelease 三跑全败：缺 release APK（同款吞错结构）"; exit 1; }
 
       - name: 拉正式 keystore（件5，Release 资产）
         if: github.event.inputs.build_kind == 'release'
