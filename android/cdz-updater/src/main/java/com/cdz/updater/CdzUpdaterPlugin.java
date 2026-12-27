@@ -31,12 +31,16 @@ public class CdzUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void apply(PluginCall call) {
-        final String version = call.getString("version");
+        // P0-335-R2（甲方12-27真机打回修复）：v3 桥契约 apply() 无参——JS 桥不传 version，
+        // 未传时回退 pendingVersion（=刚下载完成的版本，杀进程重进确认换版同口径）
+        String version = call.getString("version");
         final UpdateManager mgr = UpdateManager.get();
+        if (version == null || version.trim().isEmpty()) version = mgr.pendingVersion();
+        final String v = version;
         new Thread(() -> {
             try {
-                if (!mgr.verify(version)) { call.reject("verify failed"); return; }
-                mgr.apply(version);
+                if (v == null || !mgr.verify(v)) { call.reject("verify failed"); return; }
+                mgr.apply(v);
                 getBridge().reload();
                 call.resolve();
             } catch (Exception e) {
