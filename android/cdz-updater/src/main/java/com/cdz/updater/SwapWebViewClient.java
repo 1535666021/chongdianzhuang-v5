@@ -10,8 +10,10 @@ import com.getcapacitor.BridgeWebViewClient;
 
 /** P0-335：换版拦截器——https://localhost（Capacitor secure origin，SW 可用）请求优先回环到
  *  updates/current 版本目录（零外网：响应全部来自壳私有存储）；未命中回退内置 assets。
- *  onPageFinished 注入 window.__CDZ_SHELL__ 桥（v3 __APP_SHELL__ 手动链接此契约）。 */
+ *  onPageFinished 注入 window.__CDZ_SHELL__ 桥（v3 __APP_SHELL__ 手动链接此契约）。
+ *  R6（甲方12-28令）：①INJECT 逗号全查（旧串漏逗号=桥整体注入失败，run40 场实证）②8s #root 体检探针。 */
 public class SwapWebViewClient extends BridgeWebViewClient {
+    // R6-①：桥对象字面量——每对键值间逗号已全查；log 单键唯一。语法错会使 evaluateJavascript 整体抛错、桥全废。
     private static final String INJECT =
         "window.__CDZ_SHELL__={" +
         "check:function(){return window.Capacitor.Plugins.CdzUpdater.check()}," +
@@ -20,9 +22,8 @@ public class SwapWebViewClient extends BridgeWebViewClient {
         "  P.addListener('progress',function(e){if(onProgress)onProgress(e.done,e.total)});" +
         "  P.download({version:v}).then(function(r){resolve(!!r.ok)}).catch(function(){resolve(false)})" +
         "})}," +
-        "apply:function(){return window.Capacitor.Plugins.CdzUpdater.apply().then(function(){return true}).catch(function(){return false})}"+
-        "log:function(m,t){try{window.Capacitor.Plugins.CdzUpdater.log({msg:String(m),tag:t||'JS'})}catch(e){}}"+
-        "log:function(m,t){try{window.Capacitor.Plugins.CdzUpdater.log({msg:String(m),tag:t||\"JS\"})}catch(e){}}"  +
+        "apply:function(){return window.Capacitor.Plugins.CdzUpdater.apply().then(function(){return true}).catch(function(){return false})}," +
+        "log:function(m,t){try{window.Capacitor.Plugins.CdzUpdater.log({msg:String(m),tag:t||'JS'})}catch(e){}}" +
         "};";
 
     private final UpdateManager mgr;
@@ -68,5 +69,18 @@ public class SwapWebViewClient extends BridgeWebViewClient {
         UpdateManager.log("[PG] FINISH " + url);
         disarmWatchdog(); // 页面加载完成=新版可用，解除看门狗
         view.evaluateJavascript(INJECT, null);
+        // R6-②：页面加载完成≠JS活——8s 后体检 #root 有无子节点；无=死包（资源404/JS崩）→ 回滚上一可用版本+重载（看门狗盲区补漏）
+        final WebView v0 = view;
+        watchdogHandler.postDelayed(() -> {
+            try {
+                v0.evaluateJavascript("document.getElementById('root')&&document.getElementById('root').children.length>0", res -> {
+                    if (!"true".equals(res)) {
+                        UpdateManager.log("[WD] JS-miss 8s probe FAIL res=" + res + " → rollback+reload");
+                        mgr.rollback();
+                        v0.reload();
+                    }
+                });
+            } catch (Exception e) { UpdateManager.log("[WD] probe EX " + e.getMessage()); }
+        }, 8000);
     }
 }
