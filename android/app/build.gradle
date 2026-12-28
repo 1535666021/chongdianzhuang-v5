@@ -7,8 +7,10 @@ android {
         applicationId "com.cdz.order"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // P0-337：versionCode 绑 CI run 号——根治「已安装相同版本」无法覆盖（12-28 甲方打回）
+        def ciRun = (project.findProperty('cdzRunNumber') ?: '0') as int
+        versionCode 100000 + ciRun
+        versionName "1.0." + (project.findProperty('cdzRunNumber') ?: 'dev')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
