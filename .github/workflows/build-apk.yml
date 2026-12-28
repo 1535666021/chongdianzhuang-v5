@@ -75,11 +75,11 @@ jobs:
         env:
           KS_B64: ${{ secrets.CDZ_DEBUG_KEYSTORE_B64 }}
         run: |
-          mkdir -p "$HOME/.android"
-          printf '%s' "$KS_B64" | base64 -d > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-          echo "[P0-338] keystore sha256（此后每次构建必须一致）:"
-          sha256sum "$HOME/.android/debug.keystore"
+          mkdir -p "$GITHUB_WORKSPACE/.cdz"
+          printf '%s' "$KS_B64" | base64 -d > "$GITHUB_WORKSPACE/.cdz/debug.keystore"
+          chmod 600 "$GITHUB_WORKSPACE/.cdz/debug.keystore"
+          echo "[P0-338] keystore sha256（必须=51659a91a5a5cc79431524cc5d2d8800a0d11c335b628569f8772de1d3baa3bf）:"
+          sha256sum "$GITHUB_WORKSPACE/.cdz/debug.keystore"
 
       - name: debug 打包
         if: github.event.inputs.build_kind == 'debug'
@@ -91,6 +91,10 @@ jobs:
             echo "[retry] assembleDebug 第 $i 次失败,15s 后重试"; sleep 15
           done
           [ -f app/build/outputs/apk/debug/app-debug.apk ] || { echo "::error::assembleDebug 三跑全败：缺 app-debug.apk（原结构吞错显绿，P0-335 施工窗上报@12-27 09:06）"; exit 1; }
+          echo "===== signingReport（P0-338 诊断：实际签名路径+证书指纹，必须=8B:19:14:0F...） ====="
+          ./gradlew signingReport | grep -A3 -E 'Variant: debug|Store:|Certificate SHA-256' || true
+          echo "===== 构建后复查 keystore 原文件（防 gradle 偷偷换钥匙） ====="
+          sha256sum "$GITHUB_WORKSPACE/.cdz/debug.keystore" || true
 
       - name: release 打包（未签名）
         if: github.event.inputs.build_kind == 'release'
