@@ -92,14 +92,6 @@ jobs:
           done
           [ -f app/build/outputs/apk/debug/app-debug.apk ] || { echo "::error::assembleDebug 三跑全败：缺 app-debug.apk（原结构吞错显绿，P0-335 施工窗上报@12-27 09:06）"; exit 1; }
 
-      - name: 版本号+签名指纹留证（每次构建对拍：签名冲突/版本回退秒级定位）
-        if: github.event.inputs.build_kind == 'debug'
-        run: |
-          APK=app/android/app/build/outputs/apk/debug/app-debug.apk
-          AAPT=$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt -type f | sort | tail -1)
-          "$AAPT" dump badging "$APK" | grep -oE "versionCode='[0-9]+' versionName='[^']+'" | head -1
-          keytool -printcert -jarfile "$APK" | grep -E 'Owner|SHA256' || true
-
       - name: release 打包（未签名）
         if: github.event.inputs.build_kind == 'release'
         working-directory: app/android
