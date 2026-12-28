@@ -71,6 +71,12 @@ jobs:
         working-directory: app
         run: npx --yes @capacitor/cli@6 sync android
 
+      - name: 固定调试签名（P0-338：运行器镜像更新致 debug 签名轮换→签名冲突无法覆盖；缓存 keystore 全包同签名）
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: cdz-debug-keystore-v1
+
       - name: debug 打包
         if: github.event.inputs.build_kind == 'debug'
         working-directory: app/android
