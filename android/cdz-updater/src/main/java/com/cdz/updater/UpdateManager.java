@@ -25,14 +25,26 @@ import java.util.regex.Pattern;
  *  下载源=v3 Pages 线上 dist；校验=清单文件数+单文件非空；apply=verify 后写 current 标记。 */
 public class UpdateManager {
     /** P0-335-R5（甲方12-28令）：全链路日志——固定写 下载/充电桩订单助手/cdz-update.log（文件管理器直达，别放 filesDir 里找不到） */
+    // R7（甲方12-28令）：双写——filesDir 私有日志必可写（免权限，诊断生命线）；Downloads 副本尽力写（用户可见可发），失败不再静默吞掉原因
     public static synchronized void log(String msg) {
+        String line = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date()) + " " + msg;
+        try {
+            android.content.Context ctx = appCtx;
+            if (ctx != null) {
+                java.io.File dir = new java.io.File(ctx.getFilesDir(), "logs");
+                if (!dir.exists()) dir.mkdirs();
+                java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "cdz-update.log"), true);
+                w.write(line + "\n");
+                w.close();
+            }
+        } catch (Exception e1) { android.util.Log.e("CdzUpdater", "log filesDir fail", e1); }
         try {
             java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "充电桩订单助手");
             if (!dir.exists()) dir.mkdirs();
             java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "cdz-update.log"), true);
-            w.write(new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date()) + " " + msg + "\n");
+            w.write(line + "\n");
             w.close();
-        } catch (Exception ignored) { }
+        } catch (Exception e2) { android.util.Log.e("CdzUpdater", "log downloads fail", e2); }
     }
     private static final String BASE = "https://1535666021.github.io/chongdianzhuang-v3";
     private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(?:\\.?/)?([^\"?]+)\"");
@@ -45,7 +57,10 @@ public class UpdateManager {
     private final Context ctx;
     private static UpdateManager inst;
 
+    private static Context appCtx; // R7：静态持有 app context（log 双写 filesDir 用）
+
     public static synchronized UpdateManager init(Context c) {
+        appCtx = c.getApplicationContext();
         if (inst == null) inst = new UpdateManager(c.getApplicationContext());
         return inst;
     }
