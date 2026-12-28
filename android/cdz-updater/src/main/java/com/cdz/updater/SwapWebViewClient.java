@@ -75,9 +75,13 @@ public class SwapWebViewClient extends BridgeWebViewClient {
             try {
                 v0.evaluateJavascript("document.getElementById('root')&&document.getElementById('root').children.length>0", res -> {
                     if (!"true".equals(res)) {
-                        UpdateManager.log("[WD] JS-miss 8s probe FAIL res=" + res + " → rollback+reload");
-                        mgr.rollback();
-                        v0.reload();
+                        if (mgr.currentVersion() != null) {
+                            UpdateManager.log("[WD] JS-miss 8s probe FAIL res=" + res + " → rollback+reload");
+                            mgr.rollback();
+                            v0.reload();
+                        } else {
+                            UpdateManager.log("[WD] JS-miss probe FAIL but no swap applied (built-in payload slow?) → 仅记录，不回滚");
+                        }
                     }
                 });
             } catch (Exception e) { UpdateManager.log("[WD] probe EX " + e.getMessage()); }
