@@ -38,13 +38,42 @@ public class UpdateManager {
                 w.close();
             }
         } catch (Exception e1) { android.util.Log.e("CdzUpdater", "log filesDir fail", e1); }
-        try {
-            java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "充电桩订单助手");
-            if (!dir.exists()) dir.mkdirs();
-            java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "cdz-update.log"), true);
-            w.write(line + "\n");
-            w.close();
-        } catch (Exception e2) { android.util.Log.e("CdzUpdater", "log downloads fail", e2); }
+        // R8（甲方12-28令）：API29+ 走 MediaStore 官方通道写 Downloads（Scoped Storage 免权限——重装后 File 直写被卡死，18:50 后日志断流实证）
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                android.content.Context ctx = appCtx;
+                if (ctx == null) return;
+                android.content.ContentResolver resolver = ctx.getContentResolver();
+                String relPath = android.os.Environment.DIRECTORY_DOWNLOADS + "/充电桩订单助手/";
+                android.net.Uri existing = null;
+                android.database.Cursor cur = resolver.query(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{ android.provider.MediaStore.Downloads._ID },
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.Downloads.RELATIVE_PATH + "=?",
+                    new String[]{ "cdz-update.log", relPath }, null);
+                if (cur != null) { if (cur.moveToFirst()) existing = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cur.getLong(0)); cur.close(); }
+                android.net.Uri uri = existing;
+                if (uri == null) {
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "cdz-update.log");
+                    cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
+                    cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
+                    uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                }
+                if (uri != null) {
+                    java.io.OutputStream os = resolver.openOutputStream(uri, "wa");
+                    if (os != null) { os.write((line + "\n").getBytes("UTF-8")); os.close(); }
+                }
+            } catch (Exception e2) { android.util.Log.e("CdzUpdater", "log mediastore fail", e2); }
+        } else {
+            try {
+                java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "充电桩订单助手");
+                if (!dir.exists()) dir.mkdirs();
+                java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "cdz-update.log"), true);
+                w.write(line + "\n");
+                w.close();
+            } catch (Exception e3) { android.util.Log.e("CdzUpdater", "log downloads fail", e3); }
+        }
     }
     private static final String BASE = "https://1535666021.github.io/chongdianzhuang-v3";
     private static final Pattern ASSET_REF = Pattern.compile("(?:src|href)=\"(?:\\.?/)?([^\"?]+)\"");
@@ -115,6 +144,9 @@ public class UpdateManager {
         return new ArrayList<>(set);
     }
 
+    /** R8：插件 check 用——公开 httpGet（同源线上 version.json） */
+    public String httpGetPublic(String u) throws Exception { return httpGet(u); }
+
     private String httpGet(String u) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         c.setConnectTimeout(10000); c.setReadTimeout(20000); // R6弱网加固
@@ -139,6 +171,7 @@ public class UpdateManager {
 
     /** 幂等下载：已存在且非空的文件跳过（续传点=半成品目录） */
     public boolean download(String version, Progress cb) {
+        exportLog(); // R8：每次下载先导出私有日志→下载目录（历史记录解锁）
         log("[DL] start v=" + version);
         try {
             List<String> files = manifestFor(version);
@@ -269,6 +302,49 @@ public class UpdateManager {
         FileOutputStream fos = new FileOutputStream(currentFile());
         OutputStreamWriter w = new OutputStreamWriter(fos, StandardCharsets.UTF_8);
         w.write(version); w.close();
+    }
+
+    /** R8：导出 filesDir 私有日志 → Downloads（用户可见可发；覆盖写，解锁 19:27 被封存的历史记录） */
+    public static synchronized void exportLog() {
+        try {
+            android.content.Context ctx = appCtx;
+            if (ctx == null) return;
+            java.io.File src = new java.io.File(new java.io.File(ctx.getFilesDir(), "logs"), "cdz-update.log");
+            if (!src.exists()) return;
+            java.io.FileInputStream fis = new java.io.FileInputStream(src);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192]; int n;
+            while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+            fis.close();
+            byte[] data = bos.toByteArray();
+            android.content.ContentResolver resolver = ctx.getContentResolver();
+            String relPath = android.os.Environment.DIRECTORY_DOWNLOADS + "/充电桩订单助手/";
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.database.Cursor cur = resolver.query(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{ android.provider.MediaStore.Downloads._ID },
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.Downloads.RELATIVE_PATH + "=?",
+                    new String[]{ "cdz-update.log", relPath }, null);
+                android.net.Uri uri = null;
+                if (cur != null) { if (cur.moveToFirst()) uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cur.getLong(0)); cur.close(); }
+                if (uri == null) {
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "cdz-update.log");
+                    cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
+                    cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
+                    uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                }
+                if (uri != null) {
+                    java.io.OutputStream os = resolver.openOutputStream(uri, "wt");
+                    if (os != null) { os.write(data); os.close(); }
+                }
+            } else {
+                java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "充电桩订单助手");
+                if (!dir.exists()) dir.mkdirs();
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(new java.io.File(dir, "cdz-update.log"));
+                fos.write(data); fos.close();
+            }
+        } catch (Exception e) { android.util.Log.e("CdzUpdater", "exportLog fail", e); }
     }
 
     /** 拦截器响应：current 版本目录命中→返回文件流；否则 null 回退内置 assets */
