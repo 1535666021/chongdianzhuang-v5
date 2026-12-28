@@ -93,16 +93,16 @@ public class UpdateManager {
         for (String s : statik) set.add(s);
         String html = httpGet(BASE + "/index.html?t=" + System.currentTimeMillis());
         Matcher m = ASSET_REF.matcher(html);
-        while (m.find()) set.add(m.group(1));
+        while (m.find()) { String p = normPath(m.group(1)); if (p != null) set.add(p); }
         String mf = httpGet(BASE + "/manifest.webmanifest?t=" + System.currentTimeMillis());
         Matcher mi = ICON_REF.matcher(mf);
-        while (mi.find()) set.add(mi.group(1));
+        while (mi.find()) { String p = normPath(mi.group(1)); if (p != null) set.add(p); }
         return new ArrayList<>(set);
     }
 
     private String httpGet(String u) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-        c.setConnectTimeout(3000); c.setReadTimeout(5000);
+        c.setConnectTimeout(10000); c.setReadTimeout(20000); // R6弱网加固
         c.setRequestProperty("Cache-Control", "no-cache");
         InputStream in = c.getInputStream();
         StringBuilder sb = new StringBuilder();
@@ -110,6 +110,16 @@ public class UpdateManager {
         String line; while ((line = r.readLine()) != null) sb.append(line).append('\n');
         r.close(); c.disconnect();
         return sb.toString();
+    }
+
+
+    /** R6：捕获值归一化——统一补前导 /；外链/协议/data/根路径 返回 null 不收 */
+    private String normPath(String p) {
+        if (p == null) return null;
+        p = p.trim();
+        if (p.isEmpty() || p.equals("/")) return null;
+        if (p.startsWith("http://") || p.startsWith("https://") || p.startsWith("//") || p.startsWith("data:")) return null;
+        return p.startsWith("/") ? p : "/" + p;
     }
 
     /** 幂等下载：已存在且非空的文件跳过（续传点=半成品目录） */
@@ -126,7 +136,7 @@ public class UpdateManager {
                 File parent = out.getParentFile();
                 if (parent != null && !parent.exists()) parent.mkdirs();
                 HttpURLConnection c = (HttpURLConnection) new URL(BASE + path + "?t=" + System.currentTimeMillis()).openConnection();
-                c.setConnectTimeout(3000); c.setReadTimeout(15000);
+                c.setConnectTimeout(10000); c.setReadTimeout(30000); // R6弱网加固
                 if (c.getResponseCode() != 200) { log("[DL] FAIL http " + c.getResponseCode() + " " + path); c.disconnect(); return false; }
                 FileOutputStream fos = new FileOutputStream(out);
                 InputStream in = c.getInputStream();
@@ -187,6 +197,10 @@ public class UpdateManager {
             if (!dir.isDirectory()) return false;
             List<String> files = localManifest(dir);
             if (files != null) {
+                // R6：清单必须含 .js——旧下载器漏抓 JS 的半成品死包目录永拦于此
+                boolean hasJs = false;
+                for (String ln0 : files) { if (!ln0.startsWith("#") && ln0.trim().endsWith(".js")) { hasJs = true; break; } }
+                if (!hasJs) { log("[VF] FAIL legacy manifest without js v=" + version); return false; }
                 // P0-335-R4：本地强校验——存在+非空+尺寸对拍+入口 index.html SHA256 对拍（半截/错码文件在此被拦）
                 String headSha = null;
                 for (String line : files) {
