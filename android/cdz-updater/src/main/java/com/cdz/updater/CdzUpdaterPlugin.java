@@ -18,7 +18,7 @@ public class CdzUpdaterPlugin extends Plugin {
         new Thread(() -> {
             try {
                 String j = UpdateManager.get().httpGetPublic("https://1535666021.github.io/chongdianzhuang-v3/version.json?t=" + System.currentTimeMillis());
-                call.resolve(new JSObject(new org.json.JSONObject(j)));
+                call.resolve(new JSObject(j));
             } catch (Exception e) { call.reject("check failed", e); }
         }).start();
     }
