@@ -12,8 +12,20 @@ import org.json.JSONArray;
 @CapacitorPlugin(name = "CdzUpdater")
 public class CdzUpdaterPlugin extends Plugin {
 
+    /** R8：桥契约第三方法 check——取线上 version.json（此前插件缺此方法，桥 check() 调用落空走 web 回退） */
+    @PluginMethod
+    public void check(PluginCall call) {
+        new Thread(() -> {
+            try {
+                String j = UpdateManager.get().httpGetPublic("https://1535666021.github.io/chongdianzhuang-v3/version.json?t=" + System.currentTimeMillis());
+                call.resolve(new JSObject(new org.json.JSONObject(j)));
+            } catch (Exception e) { call.reject("check failed", e); }
+        }).start();
+    }
+
     @PluginMethod
     public void download(PluginCall call) {
+        UpdateManager.exportLog(); // R8：下载前导出私有日志
         final String version = call.getString("version");
         UpdateManager.log("[PL] download v=" + version);
         if (version == null || version.trim().isEmpty()) { call.reject("version required"); return; }
