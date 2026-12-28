@@ -38,34 +38,8 @@ public class UpdateManager {
                 w.close();
             }
         } catch (Exception e1) { android.util.Log.e("CdzUpdater", "log filesDir fail", e1); }
-        // R8（甲方12-28令）：API29+ 走 MediaStore 官方通道写 Downloads（Scoped Storage 免权限——重装后 File 直写被卡死，18:50 后日志断流实证）
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            try {
-                android.content.Context ctx = appCtx;
-                if (ctx == null) return;
-                android.content.ContentResolver resolver = ctx.getContentResolver();
-                String relPath = android.os.Environment.DIRECTORY_DOWNLOADS + "/充电桩订单助手/";
-                android.net.Uri existing = null;
-                android.database.Cursor cur = resolver.query(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    new String[]{ android.provider.MediaStore.Downloads._ID },
-                    android.provider.MediaStore.Downloads.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.Downloads.RELATIVE_PATH + "=?",
-                    new String[]{ "cdz-update.log", relPath }, null);
-                if (cur != null) { if (cur.moveToFirst()) existing = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cur.getLong(0)); cur.close(); }
-                android.net.Uri uri = existing;
-                if (uri == null) {
-                    android.content.ContentValues cv = new android.content.ContentValues();
-                    cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "cdz-update.log");
-                    cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
-                    cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
-                    uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                }
-                if (uri != null) {
-                    java.io.OutputStream os = resolver.openOutputStream(uri, "wa");
-                    if (os != null) { os.write((line + "\n").getBytes("UTF-8")); os.close(); }
-                }
-            } catch (Exception e2) { android.util.Log.e("CdzUpdater", "log mediastore fail", e2); }
-        } else {
+                // P0-340（甲方12-29令）：运行期日志只写 filesDir 真相源，MediaStore 逐行写已删（MIUI query 不可靠致26碎片）；导出统一走 exportLog
+        if (android.os.Build.VERSION.SDK_INT < 29) {
             try {
                 java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "充电桩订单助手");
                 if (!dir.exists()) dir.mkdirs();
@@ -320,20 +294,15 @@ public class UpdateManager {
             android.content.ContentResolver resolver = ctx.getContentResolver();
             String relPath = android.os.Environment.DIRECTORY_DOWNLOADS + "/充电桩订单助手/";
             if (android.os.Build.VERSION.SDK_INT >= 29) {
-                android.database.Cursor cur = resolver.query(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    new String[]{ android.provider.MediaStore.Downloads._ID },
-                    android.provider.MediaStore.Downloads.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.Downloads.RELATIVE_PATH + "=?",
-                    new String[]{ "cdz-update.log", relPath }, null);
-                android.net.Uri uri = null;
-                if (cur != null) { if (cur.moveToFirst()) uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cur.getLong(0)); cur.close(); }
-                if (uri == null) {
-                    android.content.ContentValues cv = new android.content.ContentValues();
-                    cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "cdz-update.log");
-                    cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
-                    cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
-                    uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                }
+                // P0-340（甲方12-29令，26碎片实证）：MIUI MediaStore 按 RELATIVE_PATH 查询不可靠，弃 query；delete 前缀清全部旧条目（含历史编号碎片），insert 单条 "wt" 写全文
+                resolver.delete(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ? AND " + android.provider.MediaStore.Downloads.RELATIVE_PATH + " LIKE ?",
+                    new String[]{ "cdz-update.log%", "Download/%" });
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "cdz-update.log");
+                cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
+                cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
+                android.net.Uri uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri != null) {
                     java.io.OutputStream os = resolver.openOutputStream(uri, "wt");
                     if (os != null) { os.write(data); os.close(); }
