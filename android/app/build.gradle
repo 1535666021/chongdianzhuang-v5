@@ -18,7 +18,21 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        debug {
+            // P0-338 终版（12-29）：debug 签名显式固定到工作区固定路径——实证 runner 默认路径行为不可信
+            // （keystore 已写入 ~/.android 且 sha256 对拍一致，gradle 仍现场生成新钥匙，30年有效期实锤）
+            def ws = System.getenv('GITHUB_WORKSPACE') ?: System.getProperty('user.home')
+            storeFile file("${ws}/.cdz/debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
