@@ -163,3 +163,23 @@ jobs:
               --title "V5 debug 一键出包 run${{ github.run_number }}" \
               --notes "P0-326 件4 CI 流水线验证包（debug 签名）"
           fi
+      - name: 同步 Gitee 国内镜像（P0-341：双源下载=Gitee raw 优先 + GitHub Release 兜底）
+        if: github.event.inputs.build_kind == 'debug'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -e
+          APK=app/android/app/build/outputs/apk/debug/app-debug.apk
+          VER="1.0.${{ github.run_number }}"
+          OWNER=brother-qian1535666021
+          base64 -w0 "$APK" > /tmp/apk.b64
+          SHA=$(curl -s "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/app-debug.apk?access_token=$GITEE_TOKEN" | jq -r '.sha // empty')
+          if [ -n "$SHA" ]; then
+            curl -s -X PUT "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/app-debug.apk" -F "access_token=$GITEE_TOKEN" -F "message=sync $VER" -F "branch=master" -F "sha=$SHA" -F "content=@/tmp/apk.b64" | jq -r '.commit.message // .message'
+          else
+            curl -s -X POST "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/app-debug.apk" -F "access_token=$GITEE_TOKEN" -F "message=sync $VER" -F "branch=master" -F "content=@/tmp/apk.b64" | jq -r '.commit.message // .message'
+          fi
+          printf '{"version":"%s","gitee":"https://gitee.com/%s/cdz-apk/raw/master/app-debug.apk","github":"https://github.com/1535666021/chongdianzhuang-v5/releases/download/v5-debug-run%s/app-debug.apk"}' "$VER" "$OWNER" "${{ github.run_number }}" > /tmp/latest.json
+          base64 -w0 /tmp/latest.json > /tmp/latest.b64
+          LSHA=$(curl -s "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/latest.json?access_token=$GITEE_TOKEN" | jq -r '.sha // empty')
+          curl -s -X PUT "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/latest.json" -F "access_token=$GITEE_TOKEN" -F "message=latest $VER" -F "branch=master" -F "sha=$LSHA" -F "content=@/tmp/latest.b64" | jq -r '.commit.message // .message'
