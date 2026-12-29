@@ -199,3 +199,11 @@ jobs:
           base64 -w0 /tmp/latest.json > /tmp/latest.b64
           LSHA=$(curl -s "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/git/trees/master?access_token=$GITEE_TOKEN" | jq -r '.tree[] | select(.path=="latest.json") | .sha')
           curl -s -X PUT "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/latest.json" -F "access_token=$GITEE_TOKEN" -F "message=latest $VER" -F "branch=master" -F "sha=$LSHA" -F "content=@/tmp/latest.b64" | jq -r '.commit.message // .message'
+          # P0-342-R2：latest.json 同步进 v5 仓库 check 分支（jsDelivr 国内 CDN 源载体，带 CORS 头，APP 内可 fetch）
+          git config --global user.email "cdz-bot@local" && git config --global user.name "cdz-bot"
+          git -C shell fetch origin check 2>/dev/null || true
+          git -C shell checkout -B check origin/check 2>/dev/null || git -C shell checkout -b check
+          cp /tmp/latest.json shell/latest.json
+          git -C shell add latest.json && git -C shell commit -m "check: latest.json $VER" && git -C shell push -f origin check
+          # 刷新 jsDelivr 缓存（@分支默认缓存 12h+，purge 后立即回源）
+          curl -s "https://purge.jsdelivr.net/gh/1535666021/chongdianzhuang-v5@check/latest.json" | head -c 200 || true
