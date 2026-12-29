@@ -146,6 +146,15 @@ jobs:
             app/android/app/build/outputs/apk/debug/app-debug.apk
             app-release-signed.apk
 
+      - name: 生成 latest.json（P0-342：随固定 tag v5-latest 携带=检查源主源；Gitee raw 对匿名手机已废，12-29 甲方手机 403/404 实证）
+        if: github.event.inputs.build_kind == 'debug'
+        run: |
+          PAYLOAD=$(git -C app rev-parse --short=7 HEAD)
+          VER="1.0.${{ github.run_number }}"
+          OWNER=brother-qian1535666021
+          printf '{"version":"%s","payload":"%s","gitee":"https://gitee.com/%s/cdz-apk/raw/master/app-debug.apk","github":"https://github.com/1535666021/chongdianzhuang-v5/releases/download/v5-debug-run%s/app-debug.apk"}' "$VER" "$PAYLOAD" "$OWNER" "${{ github.run_number }}" > /tmp/latest.json
+          echo "[P0-342] latest.json 内容:"; cat /tmp/latest.json; echo
+
       - name: 挂 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -162,6 +171,14 @@ jobs:
               --repo 1535666021/chongdianzhuang-v5 \
               --title "V5 debug 一键出包 run${{ github.run_number }}" \
               --notes "P0-326 件4 CI 流水线验证包（debug 签名）"
+            # P0-342：固定 tag v5-latest=检查源主源载体（先删旧再建，保证 releases/latest 恒指携带 latest.json 的最新 tag）
+            gh release delete v5-latest --repo 1535666021/chongdianzhuang-v5 -y --cleanup-tag || true
+            gh release create "v5-latest" \
+              app/android/app/build/outputs/apk/debug/app-debug.apk#app-debug.apk \
+              /tmp/latest.json#latest.json \
+              --repo 1535666021/chongdianzhuang-v5 \
+              --title "V5 最新包（检查源载体）" \
+              --notes "P0-342：固定 tag。releases/latest/download/latest.json=APP 版本检查主源；APK 与 v5-debug-run${{ github.run_number }} 同包"
           fi
       - name: 同步 Gitee 国内镜像（P0-341：双源下载=Gitee raw 优先 + GitHub Release 兜底）
         if: github.event.inputs.build_kind == 'debug'
@@ -179,8 +196,6 @@ jobs:
           else
             curl -s -X POST "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/app-debug.apk" -F "access_token=$GITEE_TOKEN" -F "message=sync $VER" -F "branch=master" -F "content=@/tmp/apk.b64" | jq -r '.commit.message // .message'
           fi
-          PAYLOAD=$(git -C app rev-parse --short=7 HEAD)
-          printf '{"version":"%s","payload":"%s","gitee":"https://gitee.com/%s/cdz-apk/raw/master/app-debug.apk","github":"https://github.com/1535666021/chongdianzhuang-v5/releases/download/v5-debug-run%s/app-debug.apk"}' "$VER" "$PAYLOAD" "$OWNER" "${{ github.run_number }}" > /tmp/latest.json
           base64 -w0 /tmp/latest.json > /tmp/latest.b64
           LSHA=$(curl -s "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/git/trees/master?access_token=$GITEE_TOKEN" | jq -r '.tree[] | select(.path=="latest.json") | .sha')
           curl -s -X PUT "https://gitee.com/api/v5/repos/$OWNER/cdz-apk/contents/latest.json" -F "access_token=$GITEE_TOKEN" -F "message=latest $VER" -F "branch=master" -F "sha=$LSHA" -F "content=@/tmp/latest.b64" | jq -r '.commit.message // .message'
