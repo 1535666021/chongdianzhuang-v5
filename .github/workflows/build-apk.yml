@@ -149,15 +149,16 @@ jobs:
       - name: 推 APK 进 git 孤儿 tag 供 jsDelivr 国内直链（R6：全自动下载源，替代手动传站）
         if: github.event.inputs.build_kind == 'debug'
         run: |
-          git switch --orphan tmp-apk-r${{ github.run_number }}
-          git rm -rf . >/dev/null 2>&1 || true
-          mkdir -p apk && cp app/android/app/build/outputs/apk/debug/app-debug.apk apk/app-debug.apk
-          echo "v5-debug-run${{ github.run_number }} jsDelivr 国内源" > apk/README.txt
-          git add apk
-          git -c user.name=cdz-bot -c user.email=cdz-bot@users.noreply.github.com commit -m "apk: v5-debug-run${{ github.run_number }}"
-          git tag -f "apk-run${{ github.run_number }}"
-          git push -f origin "apk-run${{ github.run_number }}"
-          git switch main
+          # R6-fix：v5 仓库工作副本在 shell/（checkout path=shell），全程 git -C shell
+          git -C shell switch --orphan tmp-apk-r${{ github.run_number }}
+          git -C shell rm -rf . >/dev/null 2>&1 || true
+          mkdir -p shell/apk && cp app/android/app/build/outputs/apk/debug/app-debug.apk shell/apk/app-debug.apk
+          echo "v5-debug-run${{ github.run_number }} jsDelivr 国内源" > shell/apk/README.txt
+          git -C shell add apk
+          git -C shell -c user.name=cdz-bot -c user.email=cdz-bot@users.noreply.github.com commit -m "apk: v5-debug-run${{ github.run_number }}"
+          git -C shell tag -f "apk-run${{ github.run_number }}"
+          git -C shell push -f origin "apk-run${{ github.run_number }}"
+          git -C shell switch main
 
       - name: 生成 latest.json（P0-342：随固定 tag v5-latest 携带=检查源主源；Gitee raw 对匿名手机已废，12-29 甲方手机 403/404 实证）
         if: github.event.inputs.build_kind == 'debug'
