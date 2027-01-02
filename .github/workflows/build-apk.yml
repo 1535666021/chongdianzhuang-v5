@@ -146,13 +146,26 @@ jobs:
             app/android/app/build/outputs/apk/debug/app-debug.apk
             app-release-signed.apk
 
+      - name: 推 APK 进 git 孤儿 tag 供 jsDelivr 国内直链（R6：全自动下载源，替代手动传站）
+        if: github.event.inputs.build_kind == 'debug'
+        run: |
+          git switch --orphan tmp-apk-r${{ github.run_number }}
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p apk && cp app/android/app/build/outputs/apk/debug/app-debug.apk apk/app-debug.apk
+          echo "v5-debug-run${{ github.run_number }} jsDelivr 国内源" > apk/README.txt
+          git add apk
+          git -c user.name=cdz-bot -c user.email=cdz-bot@users.noreply.github.com commit -m "apk: v5-debug-run${{ github.run_number }}"
+          git tag -f "apk-run${{ github.run_number }}"
+          git push -f origin "apk-run${{ github.run_number }}"
+          git switch main
+
       - name: 生成 latest.json（P0-342：随固定 tag v5-latest 携带=检查源主源；Gitee raw 对匿名手机已废，12-29 甲方手机 403/404 实证）
         if: github.event.inputs.build_kind == 'debug'
         run: |
           PAYLOAD=$(git -C app rev-parse --short=7 HEAD)
           VER="1.0.${{ github.run_number }}"
           OWNER=brother-qian1535666021
-          printf '{"version":"%s","payload":"%s","gitee":"https://gitee.com/%s/cdz-apk/raw/master/app-debug.apk","github":"https://github.com/1535666021/chongdianzhuang-v5/releases/download/v5-debug-run%s/app-debug.apk"}' "$VER" "$PAYLOAD" "$OWNER" "${{ github.run_number }}" > /tmp/latest.json
+          printf '{"version":"%s","payload":"%s","jsd":"https://cdn.jsdelivr.net/gh/1535666021/chongdianzhuang-v5@apk-run%s/app-debug.apk","gitee":"https://gitee.com/%s/cdz-apk/raw/master/app-debug.apk","github":"https://github.com/1535666021/chongdianzhuang-v5/releases/download/v5-debug-run%s/app-debug.apk"}' "$VER" "$PAYLOAD" "${{ github.run_number }}" "$OWNER" "${{ github.run_number }}" > /tmp/latest.json
           echo "[P0-342] latest.json 内容:"; cat /tmp/latest.json; echo
 
       - name: 挂 Release
