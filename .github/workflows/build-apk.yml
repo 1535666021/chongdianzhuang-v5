@@ -156,6 +156,7 @@ jobs:
           echo "v5-debug-run${{ github.run_number }} jsDelivr 国内源" > shell/apk/README.txt
           git -C shell add apk
           git -C shell -c user.name=cdz-bot -c user.email=cdz-bot@users.noreply.github.com commit -m "apk: v5-debug-run${{ github.run_number }}"
+          echo "apksha=$(git -C shell rev-parse HEAD)" >> "$GITHUB_ENV"
           git -C shell tag -f "apk-run${{ github.run_number }}"
           git -C shell push -f origin "apk-run${{ github.run_number }}"
           git -C shell switch main
@@ -166,7 +167,7 @@ jobs:
           PAYLOAD=$(git -C app rev-parse --short=7 HEAD)
           VER="1.0.${{ github.run_number }}"
           OWNER=brother-qian1535666021
-          printf '{"version":"%s","payload":"%s","jsd":"https://cdn.jsdelivr.net/gh/1535666021/chongdianzhuang-v5@apk-run%s/app-debug.apk","gitee":"https://gitee.com/%s/cdz-apk/raw/master/app-debug.apk","github":"https://github.com/1535666021/chongdianzhuang-v5/releases/download/v5-debug-run%s/app-debug.apk"}' "$VER" "$PAYLOAD" "${{ github.run_number }}" "$OWNER" "${{ github.run_number }}" > /tmp/latest.json
+          printf '{"version":"%s","payload":"%s","jsd":"https://cdn.jsdelivr.net/gh/1535666021/chongdianzhuang-v5@%s/app-debug.apk","gitee":"https://gitee.com/%s/cdz-apk/raw/master/app-debug.apk","github":"https://github.com/1535666021/chongdianzhuang-v5/releases/download/v5-debug-run%s/app-debug.apk"}' "$VER" "$PAYLOAD" "$APKSHA" "$OWNER" "${{ github.run_number }}" > /tmp/latest.json
           echo "[P0-342] latest.json 内容:"; cat /tmp/latest.json; echo
 
       - name: 挂 Release
