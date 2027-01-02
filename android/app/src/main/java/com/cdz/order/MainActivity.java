@@ -2,6 +2,7 @@ package com.cdz.order;
 
 import android.os.Bundle;
 
+import com.cdz.updater.CdzInstallPlugin;
 import com.cdz.updater.CdzUpdaterPlugin;
 import com.cdz.updater.SwapWebViewClient;
 import com.cdz.updater.UpdateManager;
@@ -14,6 +15,8 @@ public class MainActivity extends BridgeActivity {
         // （public void registerPlugin(Class)，static 块调用=编译错"non-static method..."）；
         // 官方子类扩展点=initialPlugins（protected），load() 建 Bridge 前统一入列
         initialPlugins.add(CdzUpdaterPlugin.class);
+        // P0-344：壳内直装插件（DownloadManager+FileProvider，白名单域）
+        initialPlugins.add(CdzInstallPlugin.class);
     }
 
     @Override
@@ -26,6 +29,14 @@ public class MainActivity extends BridgeActivity {
         Bridge b = getBridge();
         if (b != null && b.getWebView() != null) {
             b.getWebView().setWebViewClient(new SwapWebViewClient(b, mgr));
+            // P0-344：注入直装桥（v3 updaterBridge.getShellInstallBridge 读取）。
+            // Capacitor 插件 JS 通道=Capacitor.Plugins.CdzInstall.installApk({url})
+            b.getWebView().evaluateJavascript(
+                "window.__CDZ_INSTALL__=function(url){return new Promise(function(res,rej){"
+                + "var p=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.CdzInstall;"
+                + "if(!p){rej('NO_BRIDGE');return;}"
+                + "p.installApk({url:url}).then(function(){res(true)}).catch(function(e){rej(String(e))})})};",
+                null);
         }
     }
 }

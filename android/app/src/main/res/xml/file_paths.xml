@@ -4,4 +4,6 @@
     <cache-path name="my_cache_images" path="." />
     <!-- 直令（甲方12-27）：导出固定文件夹「下载/充电桩订单助手/」可分享/打开 -->
     <external-path name="cdz_exports" path="充电桩订单助手/" />
+    <!-- P0-344：壳内直装下载目录（getExternalFilesDir/Download） -->
+    <external-files-path name="cdz_updates" path="Download/" />
 </paths>
